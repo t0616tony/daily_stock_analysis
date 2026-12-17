@@ -14,33 +14,7 @@ from email.mime.image import MIMEImage
 from email.header import Header
 from email.utils import formataddr
 import smtplib
-import os
-from functools import lru_cache
-
-
-@lru_cache(maxsize=1)
-def _get_chinese_converter():
-    """依 CHINESE_CONVERT（如 s2twp）建立 OpenCC 轉換器；未設定或套件缺失則回傳 None。"""
-    mode = (os.getenv("CHINESE_CONVERT") or "").strip()
-    if not mode:
-        return None
-    try:
-        from opencc import OpenCC
-        return OpenCC(mode)
-    except Exception as exc:  # pragma: no cover - 轉換失敗不可影響寄信
-        logging.getLogger(__name__).warning("OpenCC init failed (%s): %s", mode, exc)
-        return None
-
-
-def _convert_chinese(text: Optional[str]) -> Optional[str]:
-    converter = _get_chinese_converter()
-    if converter is None or not text:
-        return text
-    try:
-        return converter.convert(text)
-    except Exception as exc:  # pragma: no cover
-        logging.getLogger(__name__).warning("OpenCC convert failed: %s", exc)
-        return text
+from src.zh_convert import convert_chinese as _convert_chinese
 
 from data_provider.base import normalize_stock_code
 from src.config import Config

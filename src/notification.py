@@ -3354,8 +3354,10 @@ class NotificationService(
 
         filepath = reports_dir / filename
 
+        from src.zh_convert import convert_chinese
+
         with open(filepath, 'w', encoding='utf-8') as f:
-            f.write(content)
+            f.write(convert_chinese(content))
 
         logger.info(f"Daily report saved to: {filepath}")
         return str(filepath)

@@ -45,7 +45,8 @@ class RelativePathFormatter(logging.Formatter):
         except ValueError:
             # 如果无法转换为相对路径，保持原样
             pass
-        return super().format(record)
+        from src.zh_convert import convert_chinese
+        return convert_chinese(super().format(record))
 
 
 
