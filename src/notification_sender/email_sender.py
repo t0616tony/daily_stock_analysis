@@ -14,6 +14,33 @@ from email.mime.image import MIMEImage
 from email.header import Header
 from email.utils import formataddr
 import smtplib
+import os
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def _get_chinese_converter():
+    """依 CHINESE_CONVERT（如 s2twp）建立 OpenCC 轉換器；未設定或套件缺失則回傳 None。"""
+    mode = (os.getenv("CHINESE_CONVERT") or "").strip()
+    if not mode:
+        return None
+    try:
+        from opencc import OpenCC
+        return OpenCC(mode)
+    except Exception as exc:  # pragma: no cover - 轉換失敗不可影響寄信
+        logging.getLogger(__name__).warning("OpenCC init failed (%s): %s", mode, exc)
+        return None
+
+
+def _convert_chinese(text: Optional[str]) -> Optional[str]:
+    converter = _get_chinese_converter()
+    if converter is None or not text:
+        return text
+    try:
+        return converter.convert(text)
+    except Exception as exc:  # pragma: no cover
+        logging.getLogger(__name__).warning("OpenCC convert failed: %s", exc)
+        return text
 
 from data_provider.base import normalize_stock_code
 from src.config import Config
@@ -113,7 +140,7 @@ class EmailSender:
     def _format_sender_address(self, sender: str) -> str:
         """Encode display name safely so non-ASCII sender names work across SMTP providers."""
         sender_name = self._email_config.get('sender_name') or '股票分析助手'
-        return formataddr((str(Header(str(sender_name), 'utf-8')), sender))
+        return formataddr((str(Header(str(_convert_chinese(str(sender_name))), 'utf-8')), sender))
 
     @staticmethod
     def _close_server(server: Optional[smtplib.SMTP]) -> None:
@@ -183,13 +210,13 @@ class EmailSender:
             
             # 构建邮件
             msg = MIMEMultipart('alternative')
-            msg['Subject'] = Header(subject, 'utf-8')
+            msg['Subject'] = Header(_convert_chinese(subject), 'utf-8')
             msg['From'] = self._format_sender_address(sender)
             msg['To'] = ', '.join(receivers)
             
             # 添加纯文本和 HTML 两个版本
-            text_part = MIMEText(sanitized_content, 'plain', 'utf-8')
-            html_part = MIMEText(html_content, 'html', 'utf-8')
+            text_part = MIMEText(_convert_chinese(sanitized_content), 'plain', 'utf-8')
+            html_part = MIMEText(_convert_chinese(html_content), 'html', 'utf-8')
             msg.attach(text_part)
             msg.attach(html_part)
             
@@ -250,17 +277,17 @@ class EmailSender:
             date_str = datetime.now().strftime('%Y-%m-%d')
             subject = f"📈 股票智能分析报告 - {date_str}"
             msg = MIMEMultipart('related')
-            msg['Subject'] = Header(subject, 'utf-8')
+            msg['Subject'] = Header(_convert_chinese(subject), 'utf-8')
             msg['From'] = self._format_sender_address(sender)
             msg['To'] = ', '.join(receivers)
 
             alt = MIMEMultipart('alternative')
-            alt.attach(MIMEText('报告已生成，详见下方图片。', 'plain', 'utf-8'))
+            alt.attach(MIMEText(_convert_chinese('报告已生成，详见下方图片。'), 'plain', 'utf-8'))
             html_body = (
                 '<p>报告已生成，详见下方图片（点击可查看大图）：</p>'
                 '<p><img src="cid:report-image" alt="股票分析报告" style="max-width:100%%;" /></p>'
             )
-            alt.attach(MIMEText(html_body, 'html', 'utf-8'))
+            alt.attach(MIMEText(_convert_chinese(html_body), 'html', 'utf-8'))
             msg.attach(alt)
 
             img_part = MIMEImage(image_bytes, _subtype='png')
